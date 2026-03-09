@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PreLite | Local-First Slides</title>
+    <style>
+        :root {
+            --bg: #1e1e1e;
+            --sidebar: #252526;
+            --accent: #007acc;
+            --text: #cccccc;
+            --slide-bg: #ffffff;
+        }
+
+        body, html { margin: 0; padding: 0; height: 100%; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); overflow: hidden; }
+
+        /* UI Layout */
+        header { 
+            height: 50px; background: #333; display: flex; align-items: center; 
+            padding: 0 20px; gap: 10px; border-bottom: 1px solid #444;
+        }
+        .logo { font-weight: bold; color: #fff; margin-right: 20px; letter-spacing: 1px; }
+
+        .container { display: flex; height: calc(100vh - 50px); }
+
+        /* Sidebar */
+        nav { 
+            width: 200px; background: var(--sidebar); padding: 15px; 
+            display: flex; flex-direction: column; gap: 10px; overflow-y: auto;
+        }
+        .thumb { 
+            aspect-ratio: 16/9; background: #333; border: 2px solid transparent; 
+            cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 12px;
+        }
+        .thumb.active { border-color: var(--accent); background: #444; }
+
+        /* Editor Area */
+        main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 40px; position: relative; }
+        
+        #canvas {
+            width: 100%; max-width: 900px; aspect-ratio: 16/9; 
+            background: var(--slide-bg); color: #000; padding: 60px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5); outline: none;
+            overflow-y: auto; font-size: 2rem;
+        }
+
+        /* Buttons */
+        button { 
+            background: #444; color: white; border: none; padding: 6px 12px; 
+            cursor: pointer; border-radius: 3px; font-size: 13px;
+        }
+        button:hover { background: #555; }
+        .primary { background: var(--accent); }
+        
+        /* Presentation Mode Overlay */
+        #presenter {
+            display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: black; z-index: 1000; align-items: center; justify-content: center;
+        }
+        #presenter-content { 
+            width: 100%; height: 100%; display: flex; flex-direction: column; 
+            justify-content: center; align-items: center; background: white; color: black;
+            font-size: 3rem; text-align: center; padding: 10%;
+        }
+
+        /* Slide Content Styling */
+        #canvas h1 { font-size: 4rem; margin-bottom: 10px; }
+        #canvas p { font-size: 1.8rem; color: #444; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="logo">PreLite</div>
+    <button class="primary" onclick="addSlide()">+ New Slide</button>
+    <button onclick="togglePresent()">Present (F5)</button>
+    <button onclick="downloadBackup()">Export JSON</button>
+    <button style="margin-left: auto; color: #ff5f56;" onclick="clearStorage()">Reset</button>
+</header>
+
+<div class="container">
+    <nav id="sidebar"></nav>
+    <main>
+        <div id="canvas" contenteditable="true" spellcheck="false"></div>
+    </main>
+</div>
+
+<div id="presenter" onclick="togglePresent()">
+    <div id="presenter-content"></div>
+</div>
+
+<script>
+    let slides = JSON.parse(localStorage.getItem('prelite_data')) || [
+        { html: "<h1>PreLite</h1><p>Your local-first presentation tool. Start typing...</p>" }
+    ];
+    let currentIdx = 0;
+    let isPresenting = false;
+
+    const canvas = document.getElementById('canvas');
+    const sidebar = document.getElementById('sidebar');
+    const presenter = document.getElementById('presenter');
+    const presContent = document.getElementById('presenter-content');
+
+    function updateUI() {
+        sidebar.innerHTML = '';
+        slides.forEach((s, i) => {
+            const div = document.createElement('div');
+            div.className = `thumb ${i === currentIdx ? 'active' : ''}`;
+            div.innerText = `Slide ${i + 1}`;
+            div.onclick = () => { saveCurrent(); currentIdx = i; updateUI(); };
+            sidebar.appendChild(div);
+        });
+        canvas.innerHTML = slides[currentIdx].html;
+        localStorage.setItem('prelite_data', JSON.stringify(slides));
+    }
+
+    function saveCurrent() {
+        slides[currentIdx].html = canvas.innerHTML;
+    }
+
+    function addSlide() {
+        saveCurrent();
+        slides.push({ html: "<h1>New Slide</h1><p>Content goes here.</p>" });
+        currentIdx = slides.length - 1;
+        updateUI();
+    }
+
+    function togglePresent() {
+        saveCurrent();
+        isPresenting = !isPresenting;
+        if (isPresenting) {
+            presenter.style.display = 'flex';
+            showSlideInPresentation();
+        } else {
+            presenter.style.display = 'none';
+        }
+    }
+
+    function showSlideInPresentation() {
+        presContent.innerHTML = slides[currentIdx].html;
+    }
+
+    function downloadBackup() {
+        saveCurrent();
+        const blob = new Blob([JSON.stringify(slides)], {type: 'application/json'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'prelite_deck.json';
+        a.click();
+    }
+
+    function clearStorage() {
+        if(confirm("Delete all slides?")) {
+            localStorage.removeItem('prelite_data');
+            location.reload();
+        }
+    }
+
+    // Keyboard Controls
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'F5') { e.preventDefault(); togglePresent(); }
+        if (e.key === 'Escape' && isPresenting) togglePresent();
+        
+        if (isPresenting || (e.ctrlKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft'))) {
+            if (e.key === 'ArrowRight' || e.key === ' ') {
+                if (currentIdx < slides.length - 1) { 
+                    currentIdx++; 
+                    isPresenting ? showSlideInPresentation() : updateUI(); 
+                }
+            }
+            if (e.key === 'ArrowLeft') {
+                if (currentIdx > 0) { 
+                    currentIdx--; 
+                    isPresenting ? showSlideInPresentation() : updateUI(); 
+                }
+            }
+        }
+    });
+
+    // Auto-save typing
+    canvas.addEventListener('input', () => {
+        slides[currentIdx].html = canvas.innerHTML;
+        localStorage.setItem('prelite_data', JSON.stringify(slides));
+    });
+
+    updateUI();
+</script>
+
+</body>
+</html>
